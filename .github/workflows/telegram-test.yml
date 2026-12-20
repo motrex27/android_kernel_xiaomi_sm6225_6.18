@@ -1,0 +1,46 @@
+name: "Telegram Test"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-telegram:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "📱 Test Telegram notification"
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_IDS: ${{ secrets.TELEGRAM_USER_ID }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_IDS:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN and/or TELEGRAM_USER_ID is not set on this repository."
+            echo "Add both under Settings, Secrets and variables, Actions, then run this workflow again."
+            exit 0
+          fi
+          IFS=',' read -ra TG_IDS <<< "$TG_CHAT_IDS"
+          n=0
+          for TG_ID in "${TG_IDS[@]}"; do
+            TG_ID="$(echo "$TG_ID" | tr -d '[:space:]')"
+            [ -z "$TG_ID" ] && continue
+            n=$((n + 1))
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+              -d chat_id="$TG_ID" \
+              --data-urlencode text="✅ *Telegram Test*: this destination works. Sent from the 6.18 fork at $(date -u '+%Y-%m-%d %H:%M UTC')." \
+              -d parse_mode="Markdown" \
+              "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" || echo "000")"
+            case "$CODE" in
+              200) echo "destination $n: HTTP 200, delivered" ;;
+              400) echo "destination $n: HTTP 400, chat not found or the request was rejected" ;;
+              403) echo "destination $n: HTTP 403, the bot is not in this chat or was blocked" ;;
+              *)   echo "destination $n: HTTP $CODE, not delivered" ;;
+            esac
+          done
+          if [ "$n" -eq 0 ]; then
+            echo "TELEGRAM_USER_ID held no usable chat IDs, nothing was sent."
+          fi
+          exit 0
