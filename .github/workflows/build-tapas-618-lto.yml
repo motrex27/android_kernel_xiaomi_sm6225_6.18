@@ -171,6 +171,63 @@ jobs:
             ws/out-release/SHA256SUMS
           retention-days: 30
 
+      - name: "📱 Send to Telegram"
+        if: always()
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_IDS: ${{ secrets.TELEGRAM_USER_ID }}
+        run: |
+          set -uo pipefail
+          ZIP="$(ls ws/out-release/*.zip 2>/dev/null | head -n 1 || true)"
+          BRANCH="${{ github.ref_name }}"
+          SHA="${{ github.sha }}"
+          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_IDS:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_USER_ID not set, skipping notification"
+            exit 0
+          fi
+          if [ "${{ job.status }}" = "success" ] && [ -n "$ZIP" ]; then
+            STATUS="✅ *Kernel Build Successful*"
+            WHEN="🕐 *Build Date:* $(date '+%Y-%m-%d %H:%M:%S UTC')"
+          else
+            STATUS="❌ *Kernel Build Failed*"
+            WHEN="🕐 *Failed at:* $(date '+%Y-%m-%d %H:%M:%S UTC')"
+          fi
+          MSG="${STATUS}
+
+          📦 *Build Information:*
+          • Kernel: \`Linux 6.18.67\`
+          • Device: \`Redmi Note 12 4G / NFC (tapas / topaz)\`
+          • Branch: \`${BRANCH}\`
+          • Commit: \`${SHA:0:12}\`
+
+          ⚙️ *Configuration:*
+          • Variant: \`bakasu\`
+          • LTO: \`${{ inputs.lto_mode }}\`
+          • Local Version: \`${{ inputs.localversion }}\`
+
+          ${WHEN}
+          🔗 [Workflow logs](${RUN_URL})"
+          IFS=',' read -ra TG_CHAT_IDS <<< "$TG_CHAT_IDS"
+          for TG_CHAT_ID in "${TG_CHAT_IDS[@]}"; do
+            TG_CHAT_ID="$(echo "$TG_CHAT_ID" | tr -d '[:space:]')"
+            [ -z "$TG_CHAT_ID" ] && continue
+            if [ -n "$ZIP" ] && [ "${{ job.status }}" = "success" ] && [ "$(stat -c%s "$ZIP")" -le 49000000 ]; then
+              curl -s -o /dev/null -F document=@"$ZIP" \
+                -F caption="$MSG" \
+                -F parse_mode="Markdown" \
+                -F chat_id="$TG_CHAT_ID" \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendDocument" || true
+            else
+              curl -s -o /dev/null -X POST \
+                -d chat_id="$TG_CHAT_ID" \
+                --data-urlencode text="$MSG" \
+                -d parse_mode="Markdown" \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" || true
+            fi
+          done
+
   build-gki-noksu:
     needs: prepare-matrix
     if: needs.prepare-matrix.outputs.build_noksu == 'true' && inputs.gki_run_id == ''
@@ -278,6 +335,63 @@ jobs:
             ws/out-release/SHA256SUMS
           retention-days: 30
 
+      - name: "📱 Send to Telegram"
+        if: always()
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_IDS: ${{ secrets.TELEGRAM_USER_ID }}
+        run: |
+          set -uo pipefail
+          ZIP="$(ls ws/out-release/*.zip 2>/dev/null | head -n 1 || true)"
+          BRANCH="${{ github.ref_name }}"
+          SHA="${{ github.sha }}"
+          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_IDS:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_USER_ID not set, skipping notification"
+            exit 0
+          fi
+          if [ "${{ job.status }}" = "success" ] && [ -n "$ZIP" ]; then
+            STATUS="✅ *Kernel Build Successful*"
+            WHEN="🕐 *Build Date:* $(date '+%Y-%m-%d %H:%M:%S UTC')"
+          else
+            STATUS="❌ *Kernel Build Failed*"
+            WHEN="🕐 *Failed at:* $(date '+%Y-%m-%d %H:%M:%S UTC')"
+          fi
+          MSG="${STATUS}
+
+          📦 *Build Information:*
+          • Kernel: \`Linux 6.18.67\`
+          • Device: \`Redmi Note 12 4G / NFC (tapas / topaz)\`
+          • Branch: \`${BRANCH}\`
+          • Commit: \`${SHA:0:12}\`
+
+          ⚙️ *Configuration:*
+          • Variant: \`noksu\`
+          • LTO: \`${{ inputs.lto_mode }}\`
+          • Local Version: \`${{ inputs.localversion }}\`
+
+          ${WHEN}
+          🔗 [Workflow logs](${RUN_URL})"
+          IFS=',' read -ra TG_CHAT_IDS <<< "$TG_CHAT_IDS"
+          for TG_CHAT_ID in "${TG_CHAT_IDS[@]}"; do
+            TG_CHAT_ID="$(echo "$TG_CHAT_ID" | tr -d '[:space:]')"
+            [ -z "$TG_CHAT_ID" ] && continue
+            if [ -n "$ZIP" ] && [ "${{ job.status }}" = "success" ] && [ "$(stat -c%s "$ZIP")" -le 49000000 ]; then
+              curl -s -o /dev/null -F document=@"$ZIP" \
+                -F caption="$MSG" \
+                -F parse_mode="Markdown" \
+                -F chat_id="$TG_CHAT_ID" \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendDocument" || true
+            else
+              curl -s -o /dev/null -X POST \
+                -d chat_id="$TG_CHAT_ID" \
+                --data-urlencode text="$MSG" \
+                -d parse_mode="Markdown" \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" || true
+            fi
+          done
+
   build-gki-cos:
     needs: prepare-matrix
     if: needs.prepare-matrix.outputs.build_cos == 'true' && inputs.gki_run_id == ''
@@ -384,3 +498,60 @@ jobs:
             ws/out-release/*.zip
             ws/out-release/SHA256SUMS
           retention-days: 30
+
+      - name: "📱 Send to Telegram"
+        if: always()
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_IDS: ${{ secrets.TELEGRAM_USER_ID }}
+        run: |
+          set -uo pipefail
+          ZIP="$(ls ws/out-release/*.zip 2>/dev/null | head -n 1 || true)"
+          BRANCH="${{ github.ref_name }}"
+          SHA="${{ github.sha }}"
+          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_IDS:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_USER_ID not set, skipping notification"
+            exit 0
+          fi
+          if [ "${{ job.status }}" = "success" ] && [ -n "$ZIP" ]; then
+            STATUS="✅ *Kernel Build Successful*"
+            WHEN="🕐 *Build Date:* $(date '+%Y-%m-%d %H:%M:%S UTC')"
+          else
+            STATUS="❌ *Kernel Build Failed*"
+            WHEN="🕐 *Failed at:* $(date '+%Y-%m-%d %H:%M:%S UTC')"
+          fi
+          MSG="${STATUS}
+
+          📦 *Build Information:*
+          • Kernel: \`Linux 6.18.67\`
+          • Device: \`Redmi Note 12 4G / NFC (tapas / topaz)\`
+          • Branch: \`${BRANCH}\`
+          • Commit: \`${SHA:0:12}\`
+
+          ⚙️ *Configuration:*
+          • Variant: \`cos\`
+          • LTO: \`${{ inputs.lto_mode }}\`
+          • Local Version: \`${{ inputs.localversion }}\`
+
+          ${WHEN}
+          🔗 [Workflow logs](${RUN_URL})"
+          IFS=',' read -ra TG_CHAT_IDS <<< "$TG_CHAT_IDS"
+          for TG_CHAT_ID in "${TG_CHAT_IDS[@]}"; do
+            TG_CHAT_ID="$(echo "$TG_CHAT_ID" | tr -d '[:space:]')"
+            [ -z "$TG_CHAT_ID" ] && continue
+            if [ -n "$ZIP" ] && [ "${{ job.status }}" = "success" ] && [ "$(stat -c%s "$ZIP")" -le 49000000 ]; then
+              curl -s -o /dev/null -F document=@"$ZIP" \
+                -F caption="$MSG" \
+                -F parse_mode="Markdown" \
+                -F chat_id="$TG_CHAT_ID" \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendDocument" || true
+            else
+              curl -s -o /dev/null -X POST \
+                -d chat_id="$TG_CHAT_ID" \
+                --data-urlencode text="$MSG" \
+                -d parse_mode="Markdown" \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" || true
+            fi
+          done
