@@ -561,24 +561,6 @@ out:
 	kfree(scontext_name);
 }
 
-#ifdef CONFIG_KSU_SUSFS
-/* k618: KernelSU's selinux_hide.c calls these two; prototypes for 6.18's -Wmissing-prototypes */
-void security_dump_masked_av_fn(struct policydb *policydb, struct context *scontext,
-				struct context *tcontext, u16 tclass, u32 permissions,
-				const char *reason);
-void context_struct_compute_av_fn(struct policydb *policydb, struct context *scontext,
-				  struct context *tcontext, u16 tclass,
-				  struct av_decision *avd, struct extended_perms *xperms);
-void security_dump_masked_av_fn(struct policydb *policydb,
-				    struct context *scontext,
-				    struct context *tcontext,
-				    u16 tclass,
-				    u32 permissions,
-				    const char *reason)
-{
-	security_dump_masked_av(policydb, scontext, tcontext, tclass, permissions, reason);
-}
-#endif // #ifdef CONFIG_KSU_SUSFS
 
 /*
  * security_boundary_permission - drops violated permissions
@@ -776,17 +758,6 @@ static void context_struct_compute_av(struct policydb *policydb,
 				 tclass, avd);
 }
 
-#ifdef CONFIG_KSU_SUSFS
-void context_struct_compute_av_fn(struct policydb *policydb,
-				      struct context *scontext,
-				      struct context *tcontext,
-				      u16 tclass,
-				      struct av_decision *avd,
-				      struct extended_perms *xperms)
-{
-	context_struct_compute_av(policydb, scontext, tcontext, tclass, avd, xperms);
-}
-#endif // #ifdef CONFIG_KSU_SUSFS
 
 static int security_validtrans_handle_fail(struct selinux_policy *policy,
 					struct sidtab_entry *oentry,
@@ -1254,87 +1225,6 @@ allow:
 	goto out;
 }
 
-#ifdef CONFIG_KSU_SUSFS
-static void __security_compute_av_user(struct selinux_policy *policy,
-				       u32 ssid, u32 tsid, u16 tclass,
-				       struct av_decision *avd)
-{
-	struct policydb *policydb;
-	struct sidtab *sidtab;
-	struct context *scontext = NULL, *tcontext = NULL;
-
-	avd_init(policy, avd);
-	if (!policy || !selinux_initialized())
-		goto allow;
-
-	policydb = &policy->policydb;
-	sidtab = policy->sidtab;
-
-	scontext = sidtab_search(sidtab, ssid);
-	if (!scontext) {
-		pr_err("SELinux: %s:  unrecognized SID %d\n",
-		       __func__, ssid);
-		return;
-	}
-
-	/* permissive domain? */
-	if (ebitmap_get_bit(&policydb->permissive_map, scontext->type))
-		avd->flags |= AVD_FLAGS_PERMISSIVE;
-
-	/* neveraudit domain? */
-	if (ebitmap_get_bit(&policydb->neveraudit_map, scontext->type))
-		avd->flags |= AVD_FLAGS_NEVERAUDIT;
-
-	/* both permissive and neveraudit => allow */
-	if (avd->flags == (AVD_FLAGS_PERMISSIVE|AVD_FLAGS_NEVERAUDIT))
-		goto allow;
-
-	tcontext = sidtab_search(sidtab, tsid);
-	if (!tcontext) {
-		pr_err("SELinux: %s:  unrecognized SID %d\n",
-		       __func__, tsid);
-		goto out;
-	}
-
-	if (unlikely(!tclass)) {
-		if (policydb->allow_unknown)
-			goto allow;
-		goto out;
-	}
-
-	context_struct_compute_av(policydb, scontext, tcontext, tclass, avd,
-				  NULL);
-out:
-	if (avd->flags & AVD_FLAGS_NEVERAUDIT)
-		avd->auditallow = avd->auditdeny = 0;
-	return;
-allow:
-	avd->allowed = 0xffffffff;
-	goto out;
-}
-
-void security_compute_av_user_with_policy(struct selinux_policy *policy,
-					  u32 ssid, u32 tsid, u16 tclass,
-					  struct av_decision *avd)
-{
-	rcu_read_lock();
-	__security_compute_av_user(policy, ssid, tsid, tclass, avd);
-	rcu_read_unlock();
-}
-
-void security_compute_av_user(u32 ssid,
-			      u32 tsid,
-			      u16 tclass,
-			      struct av_decision *avd)
-{
-	struct selinux_policy *policy;
-
-	rcu_read_lock();
-	policy = rcu_dereference(selinux_state.policy);
-	__security_compute_av_user(policy, ssid, tsid, tclass, avd);
-	rcu_read_unlock();
-}
-#else
 void security_compute_av_user(u32 ssid,
 			      u32 tsid,
 			      u16 tclass,
@@ -1397,7 +1287,6 @@ allow:
 	avd->allowed = 0xffffffff;
 	goto out;
 }
-#endif
 
 /*
  * Write the security context string representation of
@@ -1587,15 +1476,6 @@ static int security_sid_to_context_core(u32 sid, char **scontext,
 					      only_invalid, false);
 }
 
-#ifdef CONFIG_KSU_SUSFS
-int security_sid_to_context_with_policy(struct selinux_policy *policy,
-					u32 sid, char **scontext,
-					u32 *scontext_len)
-{
-	return __security_sid_to_context_core(policy, sid, scontext,
-					      scontext_len, 0, 0, true);
-}
-#endif
 
 /**
  * security_sid_to_context - Obtain a context for a given SID.
@@ -1810,15 +1690,6 @@ static int security_context_to_sid_core(const char *scontext, u32 scontext_len,
 					      false);
 }
 
-#ifdef CONFIG_KSU_SUSFS
-int security_context_to_sid_with_policy(struct selinux_policy *policy,
-					const char *scontext, u32 scontext_len,
-					u32 *sid, u32 def_sid, gfp_t gfp_flags)
-{
-	return __security_context_to_sid_core(policy, scontext, scontext_len,
-					      sid, def_sid, gfp_flags, 0, true);
-}
-#endif
 
 /**
  * security_context_to_sid - Obtain a SID for a given security context.
