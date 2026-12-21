@@ -20,6 +20,12 @@ TP="${TP:-$WS_ROOT/qcom-modules/vendor/qcom/opensource}"
 VENDOR="${VENDOR:-$WS_ROOT/vendor}"
 BAKASU="${BAKASU:-$WS_ROOT/BakaSU}"
 KSUNEXT="${KSUNEXT:-$WS_ROOT/KernelSU-Next}"
+# KernelSU-Next source for the ksunext variants. The vendored directory is the
+# plain driver, which defines no KSU_SUSFS symbols, so the in-tree SUSFS layer
+# would compile out. The dev-susfs fork is the one that carries them, and it is
+# the same pin onurbbr's build uses.
+KSUNEXT_REMOTE="${KSUNEXT_REMOTE:-https://github.com/pershoot/KernelSU-Next.git}"
+KSUNEXT_COMMIT="${KSUNEXT_COMMIT:-ca03c0f9b08dbf74694f3f5480bb39c9df3c43f2}"
 ASSETS="${ASSETS:-$CI_ROOT/assets}"
 SCRIPTS="${SCRIPTS:-$CI_ROOT/scripts}"
 AK3_TPL="${AK3_TPL:-$CI_ROOT/ak3_template}"
@@ -91,6 +97,19 @@ print_stats() {
 # Wire KSU Kconfig/source symlink based on selected variant (required by drivers/Kconfig even when CONFIG_KSU=n)
 case "$VARIANT" in
   ksunext|cos-ksunext)
+    # Swap the vendored plain driver for the dev-susfs fork: without its
+    # Kconfig symbols the SUSFS layer is compiled out and the build silently
+    # produces a kernel with no SUSFS in it.
+    if ! grep -q "config KSU_SUSFS" "$KSUNEXT/kernel/Kconfig" 2>/dev/null; then
+      echo "--- KernelSU-Next: fetching dev-susfs $KSUNEXT_COMMIT"
+      rm -rf "$KSUNEXT"
+      git init -q "$KSUNEXT"
+      git -C "$KSUNEXT" remote add origin "$KSUNEXT_REMOTE"
+      git -C "$KSUNEXT" fetch -q --depth 1 origin "$KSUNEXT_COMMIT" \
+        || git -C "$KSUNEXT" fetch -q origin "$KSUNEXT_COMMIT" \
+        || { echo "ERROR: cannot fetch KernelSU-Next $KSUNEXT_COMMIT from $KSUNEXT_REMOTE" >&2; exit 1; }
+      git -C "$KSUNEXT" checkout -q FETCH_HEAD
+    fi
     if [ ! -d "$KSUNEXT/kernel" ]; then
       echo "ERROR: Missing $KSUNEXT/kernel for VARIANT=$VARIANT" >&2
       exit 1
@@ -292,6 +311,17 @@ esac
 
 make -C "$COMMON" O="$OUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= olddefconfig
 grep -q "^CONFIG_NOMOUNT=y" "$OUT/.config" || { echo "ERROR: CONFIG_NOMOUNT=y missing after olddefconfig" >&2; exit 1; }
+
+# The SUSFS layer only exists if the driver defines its symbols; a missing one
+# here means the build produced a kernel with no SUSFS in it.
+case "$VARIANT" in
+  ksunext|cos-ksunext)
+    for _su_opt in KSU KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_MOUNT KSU_SUSFS_SUS_KSTAT \
+                   KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SUS_MAP KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS; do
+      grep -q "^CONFIG_${_su_opt}=y" "$OUT/.config" || { echo "ERROR: CONFIG_${_su_opt}=y missing after olddefconfig (SUSFS)" >&2; exit 1; }
+    done
+    ;;
+esac
 case "$VARIANT" in
   ksunext|cos-ksunext)
     make -C "$COMMON" O="$OUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 headers
