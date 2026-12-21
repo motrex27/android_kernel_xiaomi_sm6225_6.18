@@ -264,11 +264,24 @@ case "$VARIANT" in
     VAR_LABEL="ColorOS-NoKSU"
     ;;
   ksunext)
+    # The stock config carries an explicit "# CONFIG_KSU_SUSFS is not set", so
+    # olddefconfig will not take the Kconfig default; turn the set on here.
     "$COMMON/scripts/config" --file "$OUT/.config" \
       --enable KSU \
       --disable KSU_DEBUG \
       --disable KSU_DISABLE_MANAGER \
       --disable KSU_DISABLE_POLICY \
+      --enable KSU_SUSFS \
+      --enable KSU_SUSFS_SUS_PATH \
+      --enable KSU_SUSFS_SUS_MOUNT \
+      --enable KSU_SUSFS_SUS_KSTAT \
+      --enable KSU_SUSFS_SPOOF_UNAME \
+      --enable KSU_SUSFS_ENABLE_LOG \
+      --enable KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+      --enable KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+      --enable KSU_SUSFS_OPEN_REDIRECT \
+      --enable KSU_SUSFS_SUS_MAP \
+      --disable KSU_SUSFS_PRIORITY_UID_FILTER \
       --disable OPLUS_COS_COMPAT
     VAR_LABEL="KernelSUNext"
     ;;
@@ -278,6 +291,17 @@ case "$VARIANT" in
       --disable KSU_DEBUG \
       --disable KSU_DISABLE_MANAGER \
       --disable KSU_DISABLE_POLICY \
+      --enable KSU_SUSFS \
+      --enable KSU_SUSFS_SUS_PATH \
+      --enable KSU_SUSFS_SUS_MOUNT \
+      --enable KSU_SUSFS_SUS_KSTAT \
+      --enable KSU_SUSFS_SPOOF_UNAME \
+      --enable KSU_SUSFS_ENABLE_LOG \
+      --enable KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+      --enable KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+      --enable KSU_SUSFS_OPEN_REDIRECT \
+      --enable KSU_SUSFS_SUS_MAP \
+      --disable KSU_SUSFS_PRIORITY_UID_FILTER \
       --enable OPLUS_COS_COMPAT
     VAR_LABEL="ColorOS-KernelSUNext"
     ;;
